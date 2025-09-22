@@ -1,0 +1,6 @@
+{
+  "proxy_port": 1078,
+  "web_port": 8078,
+  "username": "admin",
+  "password": "1234567890"
+}

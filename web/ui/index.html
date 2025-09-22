@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SOCKS5 Proxy Admin</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <!-- Login Form -->
+        <div class="login-form" id="loginForm">
+            <h2>Login</h2>
+            <!-- Display Error Message if Provided -->
+            {{if .Error}}
+                <div class="error">{{.Error}}</div>
+            {{end}}
+            <form action="/login" method="POST">
+                <div class="form-group">
+                    <label for="username">Username</label>
+                    <input type="text" id="username" name="username" required>
+                </div>
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" name="password" required>
+                </div>
+                <button type="submit">Login</button>
+            </form>
+        </div>
+
+        <!-- Dashboard Section (Visible when Logged in) -->
+        <div class="dashboard" id="dashboard" style="display: none;">
+            <header>
+                <h1>SOCKS5 Proxy Admin</h1>
+                <button id="logoutBtn" class="btn-logout">Logout</button>
+            </header>
+
+            <div class="status">
+                <h2>Proxy Status</h2>
+                <div class="status-item">
+                    <span>Status:</span>
+                    <span class="status-indicator" id="proxyStatus">Checking...</span>
+                </div>
+                <div class="status-item">
+                    <span>Port:</span>
+                    <span id="proxyPort">1080</span>
+                </div>
+            </div>
+
+            <div class="config-section">
+                <h2>Configuration</h2>
+                <form id="configForm">
+                    <div class="form-group">
+                        <label for="configProxyPort">Proxy Port</label>
+                        <input type="number" id="configProxyPort" name="proxy_port" min="1024" max="65535" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="configWebPort">Web UI Port</label>
+                        <input type="number" id="configWebPort" name="web_port" min="1024" max="65535" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="configUsername">Username</label>
+                        <input type="text" id="configUsername" name="username" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="configPassword">New Password (leave blank to keep current)</label>
+                        <input type="password" id="configPassword" name="password">
+                    </div>
+                    <button type="submit" class="btn-save">Save Changes</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Check if the user is logged in and display the dashboard if authenticated
+        async function checkAuth() {
+            try {
+                const response = await fetch('/api/config');
+                if (response.ok) {
+                    document.getElementById('loginForm').style.display = 'none';
+                    document.getElementById('dashboard').style.display = 'block';
+                    return await response.json();
+                }
+            } catch (error) {
+                console.error('Auth check failed:', error);
+            }
+            return null;
+        }
+
+        // Load the configuration settings and display them
+        async function loadConfig() {
+            const config = await checkAuth();
+            if (config) {
+                document.getElementById('configProxyPort').value = config.proxy_port;
+                document.getElementById('configWebPort').value = config.web_port;
+                document.getElementById('configUsername').value = config.username;
+                document.getElementById('proxyPort').textContent = config.proxy_port;
+                checkProxyStatus(config.proxy_port);
+            }
+        }
+
+        // Check the proxy server status
+        async function checkProxyStatus(port) {
+            const statusElement = document.getElementById('proxyStatus');
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 2000);
+
+                const response = await fetch(`http://localhost:${port}`, { 
+                    method: 'CONNECT',
+                    mode: 'no-cors',
+                    signal: controller.signal
+                }).catch(() => null);
+
+                clearTimeout(timeoutId);
+
+                if (response || !response) {
+                    statusElement.textContent = 'Running';
+                    statusElement.className = 'status-indicator status-running';
+                } else {
+                    throw new Error('Not running');
+                }
+            } catch (error) {
+                statusElement.textContent = 'Stopped';
+                statusElement.className = 'status-indicator status-stopped';
+            }
+        }
+
+        // Handle the form submission for updating the configuration
+        document.getElementById('configForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const formData = {
+                proxy_port: parseInt(document.getElementById('configProxyPort').value),
+                web_port: parseInt(document.getElementById('configWebPort').value),
+                username: document.getElementById('configUsername').value,
+                password: document.getElementById('configPassword').value
+            };
+
+            try {
+                const response = await fetch('/api/config', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(formData)
+                });
+
+                if (response.ok) {
+                    alert('Configuration saved successfully!');
+                    loadConfig();
+                } else {
+                    alert('Failed to save configuration');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('Failed to save configuration');
+            }
+        });
+
+        // Handle logout action
+        document.getElementById('logoutBtn').addEventListener('click', () => {
+            fetch('/logout', { method: 'POST' })
+                .then(() => window.location.reload())
+                .catch(console.error);
+        });
+
+        // Initialize and load config
+        loadConfig();
+    </script>
+</body>
+</html>
